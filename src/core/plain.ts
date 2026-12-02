@@ -48,6 +48,10 @@ export const PLAIN: Record<string, PlainWords> = {
     simple: 'Learns after every step, but always assumes its next move will be the best one, even while it is still experimenting. That makes it bold.',
     formula: 'New score = old score + a small step toward (reward now + value of the best possible next move).',
   },
+  'double-q': {
+    simple: 'Keeps two scores for each move. A move that looks good by luck in one scorebook gets checked against the other.',
+    formula: 'Flip a coin to pick a scorebook. Use it to choose the best next move, then use the other book’s score for that move to update the first book.',
+  },
   'expected-sarsa': {
     simple: 'Like SARSA, but instead of betting on one next move, it averages over all the moves it might make. Its learning is steadier.',
     formula: 'New score = old score + a small step toward (reward now + the average value of my possible next moves).',

@@ -8,7 +8,7 @@ An interactive reinforcement learning sandbox with an arcade look. Turn any knob
 
 ## What it does
 
-- **15 algorithms, all running live in your browser:** ε-greedy, UCB1, Thompson sampling, gradient bandit · value iteration, policy iteration · Monte Carlo control, SARSA, Q-learning, Expected SARSA, n-step SARSA, SARSA(λ), Dyna-Q · REINFORCE (with baseline), one-step actor-critic.
+- **16 algorithms, all running live in your browser:** ε-greedy, UCB1, Thompson sampling, gradient bandit · value iteration, policy iteration · Monte Carlo control, SARSA, Q-learning, Double Q-learning, Expected SARSA, n-step SARSA, SARSA(λ), Dyna-Q · REINFORCE (with baseline), one-step actor-critic.
 - **7 levels**, including Sutton & Barto's 5×5 teleport grid, Cliff Walk, Windy Gridworld and a maze whose wall moves mid-run. A level editor covers walls, lava, cliffs, ice, wind and portals.
 - **The diff system** (the point of the project):
   - **Change a number:** the previous run becomes a *baseline*. It shows as a faded ghost agent and ghost arrows, a ΔV heatmap, outlined policy flips, dashed learning curves with the gap shaded, and chips such as "settles 255 episodes sooner".

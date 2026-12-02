@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Rng, hash32 } from '../../src/core/rng';
 import { GridEnv } from '../../src/core/envs/gridworld';
 import { fromAscii, LEVELS } from '../../src/core/envs/presets';
+import { DoubleQAgent } from '../../src/core/agents/tabular/doubleQ';
 import { TDAgent } from '../../src/core/agents/tabular/td';
 import { convergenceEpisode, movingAverage } from '../../src/core/metrics';
 import { ALGORITHMS } from '../../src/core/registry';
@@ -68,6 +69,25 @@ describe('grid world', () => {
 });
 
 describe('one hand-computed update', () => {
+  it('Double Q-learning selects in one table, evaluates in the other and displays their mean', () => {
+    const rng = new Rng(1);
+    const coin = vi.spyOn(rng, 'next').mockReturnValue(0.25);
+    const agent = new DoubleQAgent(2, { alpha: 1, gamma: 0.5, epsilon: 0, q0: 1 }, rng);
+    const terminal = (action: number, reward: number) => agent.update(1, action, { next: 1, reward, done: true });
+    terminal(1, 8);
+    terminal(2, 2);
+    coin.mockReturnValue(0.75);
+    terminal(1, 4);
+    terminal(2, 12);
+    expect(agent.act(1)).toBe(2); // mean scores are 6 and 7
+    const step = { next: 1, reward: -1, done: false };
+    expect(agent.update(0, 0, step).target).toBe(0); // table 2 selects action 2, table 1 scores it at 2
+    coin.mockReturnValue(0.25);
+    expect(agent.update(0, 0, step).target).toBe(1); // table 1 selects action 1, table 2 scores it at 4
+    expect(agent.tables().Q[0]).toBe(0.5);
+    expect(agent.tables().V[1]).toBe(7);
+  });
+
   it('Q-learning: Q ← Q + α(r + γ max Q′ − Q)', () => {
     const ag = new TDAgent(2, 'qlearning', { alpha: 0.5, gamma: 0.9, epsilon: 0, q0: 0 }, new Rng(1));
     ag.Q.set([1, 2, 3, 4, 0, 10, 0, 0]);

@@ -9,10 +9,10 @@ import { alphaParam, epsDecayParam, epsGreedy, epsParam, gammaParam, num, q0Para
 
 type Variant = 'sarsa' | 'qlearning' | 'expected';
 
-export const tdEquation = (boot: EqToken): EqToken[] => [
-  { id: 'lhs', tex: 'Q(S,A)' },
+export const tdEquation = (boot: EqToken, current = 'Q(S,A)'): EqToken[] => [
+  { id: 'lhs', tex: current },
   { id: 'arrow', tex: '\\leftarrow' },
-  { id: 'old', tex: 'Q(S,A)' },
+  { id: 'old', tex: current },
   { id: 'plus', tex: '+' },
   { id: 'alpha', tex: '\\alpha', param: 'alpha' },
   { id: 'lb', tex: '\\Big[' },
@@ -21,7 +21,7 @@ export const tdEquation = (boot: EqToken): EqToken[] => [
   { id: 'gamma', tex: '\\gamma', param: 'gamma' },
   boot,
   { id: 'minus', tex: '-' },
-  { id: 'old2', tex: 'Q(S,A)' },
+  { id: 'old2', tex: current },
   { id: 'rb', tex: '\\Big]' },
 ];
 

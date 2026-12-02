@@ -286,7 +286,7 @@ export function Landing({ onPlay }: { onPlay: (levelId?: string) => void }) {
 
       <section className="land-section" id="methods">
         <h2>The learning methods</h2>
-        <p className="section-lead">Fifteen methods in four families. Each one is explained like this inside the app too.</p>
+        <p className="section-lead">{ALGORITHMS.length} methods in {FAMILIES.length} families. Each one is explained like this inside the app too.</p>
         {FAMILIES.map((f) => (
           <div key={f.id} className="family-block">
             <h3>
