@@ -5,7 +5,9 @@ import { getLevel } from '../../src/core/envs/presets';
 import { runBandit, runGrid, greedyMask } from '../../src/core/engine';
 import { mean } from '../../src/core/metrics';
 import type { Experiment, GridLayout } from '../../src/core/types';
-import { deriveSeed } from '../../src/core/rng';
+import { DoubleQAgent } from '../../src/core/agents/tabular/doubleQ';
+import { TDAgent } from '../../src/core/agents/tabular/td';
+import { Rng, deriveSeed } from '../../src/core/rng';
 
 const gridLayout = (id: string): GridLayout => {
   const env = getLevel(id).env;
@@ -189,4 +191,31 @@ describe('Determinism and common random numbers', () => {
     const Q = new Float32Array([1, 1, 0, 0]);
     expect(greedyMask(Q, null, 1)[0]).toBe(0b0011);
   });
+});
+
+// Four-action adaptation of Sutton & Barto Example 6.7. Give every next move
+// a noisy reward with mean zero, then measure the backup into the start state.
+it('Double Q-learning reduces maximization bias on noisy rewards', () => {
+  const params = { alpha: 0.1, gamma: 1 };
+  let singleTotal = 0;
+  let doubleTotal = 0;
+  const trials = 256;
+  for (let seed = 0; seed < trials; seed++) {
+    const rng = new Rng(seed);
+    const rewards = rng.fork('rewards');
+    const single = new TDAgent(2, 'qlearning', params, rng.fork('agent'));
+    const double = new DoubleQAgent(2, params, rng.fork('agent'));
+    for (let round = 0; round < 40; round++) {
+      for (let a = 0; a < ACTIONS; a++) {
+        const sample = { next: 1, reward: rewards.normal(), done: true };
+        single.update(1, a, sample);
+        double.update(1, a, sample);
+      }
+    }
+    const start = { next: 1, reward: 0, done: false };
+    singleTotal += single.update(0, 0, start).target!;
+    doubleTotal += double.update(0, 0, start).target!;
+  }
+  expect(singleTotal / trials).toBeGreaterThan(0.15);
+  expect(Math.abs(doubleTotal / trials)).toBeLessThan(0.05);
 });

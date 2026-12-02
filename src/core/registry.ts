@@ -2,6 +2,7 @@ import type { AlgoMeta, BanditAgent, BanditConfig, CartPoleSettings, DeepAgent, 
 import type { Rng } from './rng';
 import type { GridEnv } from './envs/gridworld';
 import { defaults } from './agents/common';
+import { DoubleQAgent, doubleQMeta } from './agents/tabular/doubleQ';
 import { expectedSarsaMeta, qLearningMeta, sarsaMeta, TDAgent } from './agents/tabular/td';
 import {
   DynaQAgent,
@@ -50,6 +51,7 @@ export const ALGORITHMS: AlgoDef[] = [
   { meta: monteCarloMeta, grid: (e, p, r) => new MonteCarloAgent(e.S, p, r) },
   { meta: sarsaMeta, grid: (e, p, r) => new TDAgent(e.S, 'sarsa', p, r) },
   { meta: qLearningMeta, grid: (e, p, r) => new TDAgent(e.S, 'qlearning', p, r) },
+  { meta: doubleQMeta, grid: (e, p, r) => new DoubleQAgent(e.S, p, r) },
   { meta: expectedSarsaMeta, grid: (e, p, r) => new TDAgent(e.S, 'expected', p, r) },
   { meta: nStepSarsaMeta, grid: (e, p, r) => new NStepSarsaAgent(e.S, p, r) },
   { meta: sarsaLambdaMeta, grid: (e, p, r) => new SarsaLambdaAgent(e.S, p, r) },
