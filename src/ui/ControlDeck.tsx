@@ -6,7 +6,7 @@ import { ParamControl } from './ParamControl';
 import { getLevel } from '../core/envs/presets';
 import { plainWords } from '../core/plain';
 
-const FAMILIES: Family[] = ['bandit', 'dp', 'tabular', 'policy-gradient'];
+const FAMILIES: Family[] = ['bandit', 'dp', 'tabular', 'policy-gradient', 'deep'];
 
 const TOOLS: { id: Tool; label: string; color: string }[] = [
   { id: 'empty', label: 'Floor', color: 'var(--screen)' },
@@ -62,7 +62,13 @@ export function ControlDeck() {
               <div className="carts">
                 {algos.map((a) => {
                   const ok = a.meta.envKind === envKind;
-                  const why = ok ? a.meta.name : a.meta.envKind === 'bandit' ? `${a.meta.name}: needs a bandit level (try Bandit Alley)` : `${a.meta.name}: needs a grid level`;
+                  const why = ok
+                    ? a.meta.name
+                    : a.meta.envKind === 'bandit'
+                      ? `${a.meta.name}: needs a bandit level (try Bandit Alley)`
+                      : a.meta.envKind === 'cartpole'
+                        ? `${a.meta.name}: needs a CartPole level (try Pole Balance)`
+                        : `${a.meta.name}: needs a grid level`;
                   return (
                     <button
                       key={a.meta.id}
@@ -140,7 +146,7 @@ export function ControlDeck() {
       </section>
 
       <RunPanel />
-      {envKind === 'grid' ? <EditorPanel /> : <BanditPanel />}
+      {envKind === 'grid' ? <EditorPanel /> : envKind === 'cartpole' ? <CartPolePanel /> : <BanditPanel />}
     </aside>
   );
 }
@@ -150,6 +156,8 @@ function RunPanel() {
   const st = useStore.getState();
   const planner = algoMeta(exp.algoId).family === 'dp';
   const bandit = exp.env.kind === 'bandit';
+  const deep = exp.env.kind === 'cartpole';
+  const maxSeeds = bandit ? 500 : deep ? 5 : 30;
   return (
     <section className="panel">
       <h2 className="section-title">Run settings</h2>
@@ -173,10 +181,35 @@ function RunPanel() {
           Average curves over
         </label>
         <span className="row">
-          <input id="run-avg" type="number" min={1} max={bandit ? 500 : 30} value={exp.run.avgSeeds} onChange={(e) => st.setRun({ avgSeeds: Math.max(1, Math.min(bandit ? 500 : 30, Math.round(Number(e.target.value) || 1))) })} />
+          <input id="run-avg" type="number" min={1} max={maxSeeds} value={exp.run.avgSeeds} onChange={(e) => st.setRun({ avgSeeds: Math.max(1, Math.min(maxSeeds, Math.round(Number(e.target.value) || 1))) })} />
           <span className="small muted">seeds</span>
         </span>
       </div>
+    </section>
+  );
+}
+
+function CartPolePanel() {
+  const exp = useStore((s) => s.slots[0].exp);
+  const st = useStore.getState();
+  if (exp.env.kind !== 'cartpole') return null;
+  const c = exp.env.cartpole;
+  return (
+    <section className="panel">
+      <h2 className="section-title">CartPole</h2>
+      <div className="kv">
+        <label htmlFor="cp-gust" title="A random sideways push every step, as a share of the motor's strength">
+          Gust strength
+        </label>
+        <input id="cp-gust" type="number" min={0} max={1} step={0.05} value={c.gust} onChange={(e) => st.setCartPole({ gust: Math.max(0, Math.min(1, Number(e.target.value) || 0)) })} />
+        <label htmlFor="cp-pole" title="Longer poles fall more slowly and are easier to balance">
+          Pole length (m)
+        </label>
+        <input id="cp-pole" type="number" min={0.4} max={2} step={0.1} value={c.poleLength} onChange={(e) => st.setCartPole({ poleLength: Math.max(0.4, Math.min(2, Number(e.target.value) || 1)) })} />
+      </div>
+      <p className="small muted" style={{ margin: '8px 0 0' }}>
+        Each change retrains the network from scratch on the same seed (a few seconds). Max steps per episode is capped at 500, like the standard task.
+      </p>
     </section>
   );
 }

@@ -10,7 +10,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   const req = ev.data;
   try {
     if (req.type === 'run') {
-      const result = runExperiment(req.exp);
+      const result = runExperiment(req.exp, (fraction) => post({ id: req.id, type: 'run-progress', fraction }));
       post({ id: req.id, type: 'run-result', result }, transferables(result));
     } else {
       const points: SweepPoint[] = [];

@@ -4,6 +4,7 @@ import { ACTIONS, GridEnv } from './envs/gridworld';
 import { BanditEnv } from './envs/bandit';
 import { getAlgo, resolveParams } from './registry';
 import { convergenceEpisode, downsample, finalScore, mean } from './metrics';
+import { runDeep, runDeepLight, type DeepRunResult } from './deepEngine';
 
 /**
  * The engine runs a whole experiment headlessly and records everything the UI needs to play it
@@ -91,7 +92,8 @@ export interface BanditRunResult {
   elapsedMs: number;
 }
 
-export type RunResult = GridRunResult | BanditRunResult;
+export type RunResult = GridRunResult | BanditRunResult | DeepRunResult;
+export type { DeepRunResult };
 
 /** Lightweight result for sweeps: no trajectories. */
 export interface LightResult {
@@ -472,12 +474,17 @@ export function runBandit(exp: Experiment, record = true): BanditRunResult {
   };
 }
 
-export function runExperiment(exp: Experiment): RunResult {
+export function runExperiment(exp: Experiment, onProgress?: (fraction: number) => void): RunResult {
+  if (exp.env.kind === 'cartpole') return runDeep(exp, onProgress);
   return exp.env.kind === 'grid' ? runGrid(exp) : runBandit(exp);
 }
 
 /** Headless summary used by the sensitivity sweep. */
 export function runLight(exp: Experiment, seeds: number): LightResult {
+  if (exp.env.kind === 'cartpole') {
+    const r = runDeepLight(exp);
+    return { score: r.score, curve: downsample(r.returns, 48), finalV: null, finalBest: null, converged: r.converged };
+  }
   if (exp.env.kind === 'bandit') {
     const r = runBandit({ ...exp, run: { ...exp.run, avgSeeds: Math.max(seeds, Math.min(exp.run.avgSeeds, 50)) } }, false);
     return { score: r.score, curve: downsample(r.avgReward, 48), finalV: null, finalBest: null, converged: -1 };

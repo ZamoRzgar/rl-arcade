@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Cell, Experiment, GridLayout, ParamValue, ParamValues, RunSettings } from '../core/types';
+import type { CartPoleSettings, Cell, Experiment, GridLayout, ParamValue, ParamValues, RunSettings } from '../core/types';
 import type { RunResult } from '../core/engine';
 import { getLevel, LEVELS, type Level } from '../core/envs/presets';
 import { algoMeta, resolveParams } from '../core/registry';
@@ -18,7 +18,12 @@ export interface Slot {
   res: RunResult | null;
   status: 'idle' | 'running' | 'error';
   error?: string;
+  /** 0..1 while a long (deep RL) run is training */
+  progress?: number;
 }
+
+/** Number of episodes in a run (bandits have a single long "episode"). */
+export const episodesOf = (r: RunResult | null | undefined) => (r && r.kind !== 'bandit' ? r.E : 0);
 
 export interface HistoryEntry {
   id: number;
@@ -101,6 +106,7 @@ interface Actions {
   setBanditSteps(n: number): void;
   setBanditK(n: number): void;
   setBanditDist(d: 'gaussian' | 'bernoulli'): void;
+  setCartPole(patch: Partial<CartPoleSettings>): void;
   togglePin(): void;
   setPlayhead(ep: number, t: number): void;
   setPlaying(p: boolean): void;
@@ -200,12 +206,14 @@ export const useStore = create<Store>((set, get) => {
     timers[i] = window.setTimeout(() => {
       const exp = get().slots[i].exp;
       const hash = expHash(exp);
-      set((s) => ({ slots: patchSlot(s.slots, i, { status: 'running' }) }));
-      runExp(exp, i).then(
+      set((s) => ({ slots: patchSlot(s.slots, i, { status: 'running', progress: exp.env.kind === 'cartpole' ? 0 : undefined }) }));
+      runExp(exp, i, (f) => {
+        if (expHash(get().slots[i].exp) === hash) set((s) => ({ slots: patchSlot(s.slots, i, { progress: f }) }));
+      }).then(
         (res) => {
           const cur = get().slots[i];
           if (expHash(cur.exp) !== hash) return;
-          set((s) => ({ slots: patchSlot(s.slots, i, { res, status: 'idle', error: undefined }) }));
+          set((s) => ({ slots: patchSlot(s.slots, i, { res, status: 'idle', error: undefined, progress: undefined }) }));
           clampPlayhead();
           recordHistory(i, exp, hash, res);
         },
@@ -249,7 +257,7 @@ export const useStore = create<Store>((set, get) => {
       set({ ep: 0, t: Math.min(s.t, r.T) });
       return;
     }
-    const E = Math.max(r.E, s.mode === 'versus' && s.slots[1].res?.kind === 'grid' ? s.slots[1].res.E : 0);
+    const E = Math.max(r.E, s.mode === 'versus' ? episodesOf(s.slots[1].res) : 0);
     const ep = Math.min(s.ep, E - 1);
     set({ ep, t: Math.min(s.t, maxLen(ep)) });
   };
@@ -260,7 +268,7 @@ export const useStore = create<Store>((set, get) => {
     let m = 0;
     for (const i of s.mode === 'versus' ? [0, 1] : [0]) {
       const r = s.slots[i].res;
-      if (r?.kind === 'grid' && ep < r.E) m = Math.max(m, epLength(r, ep));
+      if (r && r.kind !== 'bandit' && ep < r.E) m = Math.max(m, epLength(r, ep));
       if (r?.kind === 'bandit') m = Math.max(m, r.T);
     }
     return m;
@@ -338,6 +346,7 @@ export const useStore = create<Store>((set, get) => {
         tool: null,
         banner: null,
         editSlot: 0,
+        ...(level.env.kind === 'cartpole' ? { speed: 4 } : {}),
       });
       schedule(0);
       if (get().mode === 'versus') schedule(1);
@@ -493,6 +502,10 @@ export const useStore = create<Store>((set, get) => {
       commitShared((e) => (e.env.kind === 'bandit' ? { ...e, env: { kind: 'bandit', bandit: { ...e.env.bandit, dist: d } } } : e));
     },
 
+    setCartPole(patch) {
+      commitShared((e) => (e.env.kind === 'cartpole' ? { ...e, env: { kind: 'cartpole', cartpole: { ...e.env.cartpole, ...patch } } } : e));
+    },
+
     togglePin() {
       const s = get();
       if (s.pinned) set({ pinned: false, toast: 'Baseline unpinned. The previous run will be the baseline again.' });
@@ -527,7 +540,7 @@ export const useStore = create<Store>((set, get) => {
         set({ t, ...(t >= r.T ? { playing: false } : {}) });
         return;
       }
-      const E = Math.max(r.E, s.mode === 'versus' && s.slots[1].res?.kind === 'grid' ? s.slots[1].res.E : 0);
+      const E = Math.max(r.E, s.mode === 'versus' ? episodesOf(s.slots[1].res) : 0);
       let ep = s.ep;
       let t = s.t;
       let left = n;
@@ -563,7 +576,7 @@ export const useStore = create<Store>((set, get) => {
       const s = get();
       const r = s.slots[0].res;
       if (!r || r.kind === 'bandit') return;
-      const E = Math.max(r.E, s.mode === 'versus' && s.slots[1].res?.kind === 'grid' ? s.slots[1].res.E : 0);
+      const E = Math.max(r.E, s.mode === 'versus' ? episodesOf(s.slots[1].res) : 0);
       const ep = Math.max(0, Math.min(E - 1, s.ep + dir));
       set({ ep, t: maxLen(ep) });
     },
@@ -617,7 +630,7 @@ export const useStore = create<Store>((set, get) => {
         });
         values = [...new Set(values)];
       }
-      const seeds = exp.env.kind === 'bandit' ? 1 : 3;
+      const seeds = exp.env.kind === 'grid' ? 3 : 1;
       set({ sweep: { slot: i, paramId, status: 'running', done: 0, total: values.length, points: [] } });
       runSweep({ ...exp, params: effectiveParams(exp), tweaks: [] }, paramId, values, seeds, (done, total) => {
         const cur = get().sweep;

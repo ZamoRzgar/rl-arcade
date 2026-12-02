@@ -11,6 +11,8 @@ import { Pseudocode } from './Pseudocode';
 import { BackupDiagram } from './BackupDiagram';
 import { readTheme, diverging, rgba } from '../viz/theme';
 import { plainWords } from '../core/plain';
+import { mapDisagreement, policyMap } from '../viz/deepFrame';
+import type { DeepRunResult } from '../core/engine';
 
 interface Side {
   exp: Experiment;
@@ -128,7 +130,7 @@ function DiffPanel({ main, other, versus }: { main: Side | null; other: Side | n
         </p>
         <div className="chips" style={{ marginTop: 8 }}>
           <span className="chip neutral">Score {fmt(main.res.score)}</span>
-          {main.res.converged >= 0 && main.res.kind === 'grid' && !main.res.planner && <span className="chip neutral">Settles at ep {main.res.converged + 1}</span>}
+          {main.res.converged >= 0 && ((main.res.kind === 'grid' && !main.res.planner) || main.res.kind === 'deep') && <span className="chip neutral">Settles at ep {main.res.converged + 1}</span>}
         </div>
       </section>
     );
@@ -165,6 +167,17 @@ function DiffPanel({ main, other, versus }: { main: Side | null; other: Side | n
       const de = diffGridFrames(fe, fo);
       chips.push({ text: `Final policies differ in ${de.flipCount} cells`, tone: de.flipCount ? 'change' : 'neutral' });
     }
+  } else if (a.kind === 'deep' && b.kind === 'deep') {
+    chips.push({ text: `Balanced ${sign(ds)}${fmt(ds)} steps per episode by the end`, tone: Math.abs(ds) < 1e-6 ? 'neutral' : tone(ds) });
+    if (a.converged >= 0 && b.converged >= 0) {
+      const d = b.converged - a.converged;
+      chips.push({ text: d === 0 ? 'Settles at the same episode' : `Settles ${Math.abs(d)} episodes ${d > 0 ? 'sooner' : 'later'}`, tone: tone(d) });
+    }
+    const best = (r: DeepRunResult) => r.returns.reduce((m, v) => Math.max(m, v), 0);
+    chips.push({ text: `Best episode ${best(a)} vs ${best(b)} steps`, tone: tone(best(a) - best(b)) });
+    const dis = mapDisagreement(policyMap(a, Math.min(ep, a.E)), policyMap(b, Math.min(ep, b.E)));
+    chips.push({ text: `Pushes the other way on ${Math.round(dis * 100)}% of the policy map now`, tone: dis > 0.02 ? 'change' : 'neutral' });
+    chips.push({ text: `Training took ${(a.elapsedMs / 1000).toFixed(1)} s vs ${(b.elapsedMs / 1000).toFixed(1)} s`, tone: 'neutral' });
   }
   return (
     <section className="panel">
@@ -289,6 +302,55 @@ function ChartsPanel({ main, other }: { main: Side | null; other: Side | null })
       { name: '% best arm', render: () => <Chart series={mk((b) => b.pctOptimal, true)} fillBetween={ob ? [1, 0] : undefined} cursor={t} xLabel="pull" yLabel="% optimal action" onPick={(x) => st.setPlayhead(0, x)} ariaLabel="Percent optimal action" /> },
       { name: 'Regret', render: () => <Chart series={mk((b) => b.cumRegret, false)} fillBetween={ob ? [1, 0] : undefined} higherIsBetter={false} cursor={t} xLabel="pull" yLabel="cumulative regret" onPick={(x) => st.setPlayhead(0, x)} ariaLabel="Cumulative regret" /> },
     ];
+  } else if (r.kind === 'deep') {
+    const od = o?.res as DeepRunResult | undefined;
+    const markers = main.exp.tweaks.map((tw) => tw.at);
+    const w = Math.max(1, Math.floor(r.E / 30));
+    const sm = (x: ArrayLike<number>) => movingAverage(Array.from(x, (v) => (Number.isFinite(v) ? v : 0)), w);
+    const note = r.seedsUsed > 1 ? `, mean of ${r.seedsUsed} seeds` : '';
+    const metricTab = (name: string, key: string, label: string, higherIsBetter: boolean) => ({
+      name,
+      render: () => (
+        <Chart
+          series={[
+            ...(od?.metrics[key] ? [{ values: sm(od.metrics[key]), color: o!.color, label: o!.label, dashed: true }] : []),
+            { values: sm(r.metrics[key] ?? new Float32Array(0)), color: main.color, label: main.label },
+          ]}
+          higherIsBetter={higherIsBetter}
+          cursor={ep}
+          markers={markers}
+          xLabel="episode"
+          yLabel={label}
+          onPick={(x) => st.setPlayhead(x, 0)}
+          ariaLabel={label}
+        />
+      ),
+    });
+    tabs = [
+      {
+        name: 'Balance time',
+        render: () => (
+          <Chart
+            series={[
+              { values: r.avgReturns, color: main.color, label: 'raw', alpha: 0.25, width: 1 },
+              ...(od ? [{ values: sm(od.avgReturns), color: o!.color, label: o!.label, dashed: true }] : []),
+              { values: sm(r.avgReturns), color: main.color, label: main.label },
+            ]}
+            fillBetween={od ? [2, 1] : undefined}
+            cursor={ep}
+            markers={markers}
+            xLabel="episode"
+            yLabel={`steps balanced (avg ${w}${note})`}
+            onPick={(x) => st.setPlayhead(x, 0)}
+            ariaLabel="Steps balanced per episode"
+          />
+        ),
+      },
+      metricTab('Loss', 'loss', r.outKind === 'q' ? 'TD loss (Huber)' : 'policy loss', false),
+      ...(r.outKind === 'q'
+        ? [metricTab('Exploration', 'epsilon', 'ε (random-move chance)', false), metricTab('Memory', 'buffer', 'replay memory used', true)]
+        : [metricTab('Entropy', 'entropy', 'policy entropy (uncertainty)', true), metricTab('Clipping', 'clipFrac', 'share of samples clipped', false)]),
+    ];
   } else {
     const og = o?.res as GridRunResult | undefined;
     const markers = main.exp.tweaks.map((tw) => tw.at);
@@ -386,7 +448,12 @@ function PseudoPanel({ meta, from, showDiff, hotParam, slot }: { meta: AlgoMeta;
   let current = -1;
   if (r && r.algoId === meta.id) {
     if (r.kind === 'bandit') current = t > 0 ? r.lines[t - 1] : -1;
-    else if (r.planner) {
+    else if (r.kind === 'deep') {
+      if (ep < r.E && t > 0) {
+        current = r.stLine[r.epStart[ep] + Math.min(t, r.lengths[ep]) - 1] ?? -1;
+        if (current === 255) current = -1;
+      }
+    } else if (r.planner) {
       const ph = r.phases[Math.min(ep, r.E - 1)];
       const id = meta.id === 'policy-iteration' ? (ph === 1 ? 'improve' : 'bellman-pi') : 'bellman';
       current = meta.pseudocode.findIndex((l) => l.id === id);

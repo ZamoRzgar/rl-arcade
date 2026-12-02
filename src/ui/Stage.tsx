@@ -1,7 +1,10 @@
 import { algoMeta } from '../core/registry';
 import type { RunResult } from '../core/engine';
 import type { Experiment } from '../core/types';
-import { SPEEDS, effectiveParams, useStore, type OverlayId } from '../state/store';
+import { SPEEDS, effectiveParams, episodesOf, useStore, type OverlayId } from '../state/store';
+import { DeepInside } from './DeepInside';
+import { LevelInfo } from './LevelInfo';
+import { DEEP_STEP_CAP } from '../core/deepEngine';
 import { ArenaCanvas, DisagreementCanvas, type ArenaRole } from './ArenaCanvas';
 import { epLength } from '../viz/frame';
 import { num } from '../core/agents/common';
@@ -67,12 +70,13 @@ export function Stage() {
           </div>
         )}
         <div className={`arenas${versus ? ' versus' : ''}`}>
-          <Arena role={versus ? 'p1' : 'solo'} exp={a.exp} res={a.res} status={a.status} error={a.error} compare={compareFor(0)} editable={!!tool} />
-          {versus && <Arena role="p2" exp={b.exp} res={b.res} status={b.status} error={b.error} compare={compareFor(1)} editable={!!tool} />}
+          <Arena role={versus ? 'p1' : 'solo'} exp={a.exp} res={a.res} status={a.status} progress={a.progress} error={a.error} compare={compareFor(0)} editable={!!tool} />
+          {versus && <Arena role="p2" exp={b.exp} res={b.res} status={b.status} progress={b.progress} error={b.error} compare={compareFor(1)} editable={!!tool} />}
         </div>
         <Hud />
         <Transport />
         <Legend />
+        {kind === 'cartpole' && <DeepInside />}
         {versus && kind === 'grid' && a.res?.kind === 'grid' && b.res?.kind === 'grid' && (
           <div className="disagree">
             <div className="arena-head">
@@ -86,11 +90,12 @@ export function Stage() {
           </div>
         )}
       </section>
+      <LevelInfo />
     </main>
   );
 }
 
-function Arena({ role, exp, res, status, error, compare, editable }: { role: ArenaRole; exp: Experiment; res: RunResult | null; status: string; error?: string; compare: { exp: Experiment; res: RunResult } | null; editable: boolean }) {
+function Arena({ role, exp, res, status, progress, error, compare, editable }: { role: ArenaRole; exp: Experiment; res: RunResult | null; status: string; progress?: number; error?: string; compare: { exp: Experiment; res: RunResult } | null; editable: boolean }) {
   const meta = algoMeta(exp.algoId);
   const pinned = useStore((s) => s.pinned);
   const label = role === 'p1' ? 'P1' : role === 'p2' ? 'P2' : '1P';
@@ -107,10 +112,24 @@ function Arena({ role, exp, res, status, error, compare, editable }: { role: Are
       </div>
       <div style={{ position: 'relative' }}>
         <ArenaCanvas role={role} exp={exp} res={res} compare={compare} editable={editable} />
-        {status === 'running' && <span className="computing">COMPUTING…</span>}
+        {status === 'running' && (
+          <span className="computing">
+            {progress !== undefined ? `TRAINING THE NETWORK ${Math.round(progress * 100)}%` : 'COMPUTING…'}
+            {progress !== undefined && (
+              <span className="train-bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(progress * 100)}%` }} />
+              </span>
+            )}
+          </span>
+        )}
       </div>
       {error && <p className="error">This run failed: {error}. Try fewer episodes or a smaller grid.</p>}
       {res?.kind === 'grid' && res.truncatedSteps && <p className="error">The run hit the 1.5M-step recording cap and stopped early. Lower the episodes or max steps.</p>}
+      {res?.kind === 'deep' && res.truncatedSteps && (
+        <p className="small muted">
+          Training stopped at its budget of {DEEP_STEP_CAP.toLocaleString()} steps after {res.E} episodes, to keep reruns quick.
+        </p>
+      )}
     </div>
   );
 }
@@ -150,6 +169,40 @@ function Hud() {
                 <span className="k">BEST ARM</span>
                 <span className={cls}>{t ? `${Math.round((100 * opt) / t)}%` : '—'}</span>
               </span>
+            </span>
+          );
+        }
+        if (r.kind === 'deep') {
+          const e = Math.min(ep, r.E - 1);
+          const len = epLength(r, e);
+          const tt = Math.min(t, len);
+          const j = r.epStart[e] + Math.min(tt, Math.max(0, len - 1));
+          const angle = len ? (r.stS[j * 4 + 2] * 180) / Math.PI : 0;
+          const eps = r.metrics.epsilon ? r.metrics.epsilon[Math.max(0, e - 1)] : null;
+          return (
+            <span key={i} style={{ display: 'contents' }}>
+              <span>
+                <span className="k">{tag}EP</span>
+                <span className={cls}>
+                  {String(e + 1).padStart(3, '0')}/{r.E}
+                </span>
+              </span>
+              <span>
+                <span className="k">BALANCED</span>
+                <span className={cls}>
+                  {String(tt).padStart(3, '0')} steps
+                </span>
+              </span>
+              <span>
+                <span className="k">ANGLE</span>
+                <span className={cls}>{angle.toFixed(1)}°</span>
+              </span>
+              {eps !== null && eps !== undefined && (
+                <span>
+                  <span className="k">ε</span>
+                  <span className={cls}>{(e === 0 ? 1 : eps).toFixed(3)}</span>
+                </span>
+              )}
             </span>
           );
         }
@@ -219,8 +272,9 @@ function Transport() {
   const mode = useStore((s) => s.mode);
   const st = useStore.getState();
   const bandit = r?.kind === 'bandit';
-  const E = r?.kind === 'grid' ? Math.max(r.E, rb?.kind === 'grid' ? rb.E : 0) : 1;
-  const len = r?.kind === 'grid' ? Math.max(epLength(r, ep), rb?.kind === 'grid' && ep < rb.E ? epLength(rb, ep) : 0) : r?.kind === 'bandit' ? r.T : 0;
+  const E = r && r.kind !== 'bandit' ? Math.max(r.E, episodesOf(rb)) : 1;
+  const len =
+    r && r.kind !== 'bandit' ? Math.max(epLength(r, ep), rb && rb.kind !== 'bandit' && ep < rb.E ? epLength(rb, ep) : 0) : r?.kind === 'bandit' ? r.T : 0;
   return (
     <>
       <div className="transport">
@@ -287,6 +341,13 @@ function Transport() {
 function Legend() {
   const overlays = useStore((s) => s.overlays);
   const kind = useStore((s) => s.slots[0].exp.env.kind);
+  if (kind === 'cartpole') {
+    return (
+      <div className="legend">
+        <span>Amber arrow: the push the agent chose · pink arrow: a random exploring push · dashed line: a gust of wind · faded cart: the baseline run</span>
+      </div>
+    );
+  }
   if (kind === 'bandit') {
     return (
       <div className="legend">

@@ -1,4 +1,4 @@
-import type { BanditRunResult, GridRunResult } from '../core/engine';
+import type { BanditRunResult, DeepRunResult, GridRunResult } from '../core/engine';
 import { greedyMask } from '../core/engine';
 import { layoutAt, ACTIONS } from '../core/envs/gridworld';
 import type { GridLayout } from '../core/types';
@@ -30,7 +30,8 @@ export interface GridFrame {
   done: boolean;
 }
 
-export const epLength = (r: GridRunResult, ep: number) => (r.planner ? r.S : r.lengths[Math.max(0, Math.min(r.E - 1, ep))] ?? 0);
+export const epLength = (r: GridRunResult | DeepRunResult, ep: number) =>
+  r.kind === 'grid' && r.planner ? r.S : r.lengths[Math.max(0, Math.min(r.E - 1, ep))] ?? 0;
 
 export function buildGridFrame(r: GridRunResult, baseLayout: GridLayout, epIn: number, tIn: number): GridFrame {
   const S = r.S;
