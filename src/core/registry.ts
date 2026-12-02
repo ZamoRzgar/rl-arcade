@@ -1,4 +1,4 @@
-import type { AlgoMeta, BanditAgent, BanditConfig, GridAgent, GridPlanner, ParamValues } from './types';
+import type { AlgoMeta, BanditAgent, BanditConfig, CartPoleSettings, DeepAgent, GridAgent, GridPlanner, ParamValues } from './types';
 import type { Rng } from './rng';
 import type { GridEnv } from './envs/gridworld';
 import { defaults } from './agents/common';
@@ -26,12 +26,15 @@ import {
   UcbBandit,
   ucbMeta,
 } from './agents/bandit/bandits';
+import { DQNAgent, dqnMeta } from './agents/deep/dqn';
+import { PPOAgent, ppoMeta } from './agents/deep/ppo';
 
 export interface AlgoDef {
   meta: AlgoMeta;
   grid?: (env: GridEnv, p: ParamValues, rng: Rng) => GridAgent;
   planner?: (env: GridEnv, p: ParamValues) => GridPlanner;
   bandit?: (cfg: BanditConfig, p: ParamValues, rng: Rng) => BanditAgent;
+  deep?: (cfg: CartPoleSettings, p: ParamValues, rng: Rng) => DeepAgent;
 }
 
 /**
@@ -55,6 +58,8 @@ export const ALGORITHMS: AlgoDef[] = [
   { meta: dynaQMeta, grid: (e, p, r) => new DynaQAgent(e.S, p, r) },
   { meta: reinforceMeta, grid: (e, p, r) => new ReinforceAgent(e.S, p, r) },
   { meta: actorCriticMeta, grid: (e, p, r) => new ActorCriticAgent(e.S, p, r) },
+  { meta: dqnMeta, deep: (_c, p, r) => new DQNAgent(p, r) },
+  { meta: ppoMeta, deep: (_c, p, r) => new PPOAgent(p, r) },
 ];
 
 const byId = new Map(ALGORITHMS.map((a) => [a.meta.id, a]));
@@ -80,4 +85,5 @@ export const FAMILY_LABELS: Record<AlgoMeta['family'], string> = {
   dp: 'Planning (DP)',
   tabular: 'Tabular TD & MC',
   'policy-gradient': 'Policy gradient',
+  deep: 'Deep RL (neural networks)',
 };

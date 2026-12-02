@@ -24,7 +24,7 @@ A slider change creates a new immutable `Experiment` → `state/store.ts` keeps 
 
 ## How to add an algorithm
 
-1. Create `src/core/agents/<family>/<name>.ts` implementing `GridAgent` (sample-based), `GridPlanner` (needs the model), or `BanditAgent`.
+1. Create `src/core/agents/<family>/<name>.ts` implementing `GridAgent` (sample-based), `GridPlanner` (needs the model), `BanditAgent`, or `DeepAgent` (continuous-state CartPole; networks from `src/core/nn/mlp.ts`, runs in `src/core/deepEngine.ts`).
    - `update()` returns a `StepInfo` with the pseudocode `line` id and the state `s` whose row changed. That is what the UI replays between snapshots.
    - Expose live tables through `tables()`: `Q` and/or `V` and/or `P` (policy probabilities).
 2. Write its `AlgoMeta`:
@@ -46,4 +46,5 @@ Add an entry to `LEVELS` in `src/core/envs/presets.ts`. ASCII legend is in `from
 
 - Inside an episode, the board replays the single row each step updated. For SARSA(λ) and Dyna-Q, the other cells they touch update visibly at the episode boundary (snapshots there are exact).
 - Recording is capped at 1.5M steps per run. The UI says so when a run hits it.
-- Deep RL (DQN, A2C, PPO on CartPole) is Phase 2 in the spec and not built yet.
+- Deep RL (DQN, PPO) runs on CartPole only, capped at 60,000 environment steps per run (`DEEP_STEP_CAP`) so reruns stay at a few seconds. DQN is genuinely less stable than PPO on this task; the reference test only requires clear improvement for DQN.
+- Network sizes and replay-memory size are fixed for a run; live tweaks to them have no effect until a rerun.

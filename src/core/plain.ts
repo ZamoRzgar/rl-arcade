@@ -76,6 +76,14 @@ export const PLAIN: Record<string, PlainWords> = {
     simple: 'Two parts work together: a critic guesses how good each square is, and an actor chooses the moves. After each step the critic says “better or worse than I expected”, and the actor adjusts.',
     formula: 'Surprise = reward + value of the next square − value of this square. Then push the chosen move’s chance in the direction of the surprise.',
   },
+  dqn: {
+    simple: 'Like Q-learning, but instead of a table of scores it uses a small neural network, so it can handle exact positions and speeds. It practises on random memories of past moves and checks itself against a frozen copy of its own brain.',
+    formula: 'Make the network’s score for the move you took closer to (reward + best score of the next situation, according to the frozen copy).',
+  },
+  ppo: {
+    simple: 'A neural-network “actor” decides how likely each move is, and a “critic” network guesses how well things are going. After a batch of tries, moves that went better than the critic expected become more likely, but never by too much at once.',
+    formula: 'Raise the chance of better-than-expected moves and lower the others, but cap how far one update can change any chance (the clip).',
+  },
 };
 
 export const plainWords = (id: string): PlainWords | null => PLAIN[id] ?? null;

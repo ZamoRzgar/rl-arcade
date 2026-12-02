@@ -5,6 +5,8 @@ import { useStore } from '../state/store';
 import { buildBanditFrame, buildGridFrame, diffGridFrames, tracesFromTrail, type GridFrame } from '../viz/frame';
 import { drawGrid, drawDisagreement } from '../viz/drawGrid';
 import { drawBandit } from '../viz/drawBandit';
+import { buildDeepFrame } from '../viz/deepFrame';
+import { drawCartPole } from '../viz/drawDeep';
 import { readTheme, type RGB } from '../viz/theme';
 import { clock } from './playback';
 import { effectiveParams } from '../state/store';
@@ -63,7 +65,8 @@ export function ArenaCanvas({ role, compare, exp, res, editable }: Props) {
 
   const cell = layout ? Math.max(14, Math.min(68, Math.floor(width / layout.w), Math.floor(560 / layout.h))) : 0;
   const cssW = layout ? cell * layout.w : width;
-  const cssH = layout ? cell * layout.h : Math.max(300, Math.min(380, Math.round(width * 0.55)));
+  const cartpole = exp.env.kind === 'cartpole';
+  const cssH = layout ? cell * layout.h : cartpole ? Math.max(230, Math.min(330, Math.round(width * 0.5))) : Math.max(300, Math.min(380, Math.round(width * 0.55)));
 
   useEffect(() => {
     const cv = canvas.current;
@@ -112,6 +115,21 @@ export function ArenaCanvas({ role, compare, exp, res, editable }: Props) {
           valueScale: scale,
           playerColor: playerColor(th),
         });
+      } else if (res.kind === 'deep') {
+        const frame = buildDeepFrame(res, s.ep, s.t);
+        const ghost = role === 'solo' && s.overlays.ghost && compare?.res.kind === 'deep' ? buildDeepFrame(compare.res, s.ep, s.t) : null;
+        drawCartPole(ctx, {
+          frame,
+          ghost,
+          res,
+          poleLength: exp.env.kind === 'cartpole' ? exp.env.cartpole.poleLength : 1,
+          theme: th,
+          width: cssW,
+          height: cssH,
+          frac: clock.frac,
+          playerColor: role === 'solo' ? th.pos : playerColor(th),
+          hoverParam: s.hoverParam,
+        });
       } else if (res.kind === 'bandit') {
         const frame = buildBanditFrame(res, s.t);
         const ghost = role === 'solo' && compare?.res.kind === 'bandit' && compare.res.k === res.k && s.overlays.ghost ? buildBanditFrame(compare.res as BanditRunResult, s.t) : null;
@@ -139,7 +157,7 @@ export function ArenaCanvas({ role, compare, exp, res, editable }: Props) {
         <canvas
           ref={canvas}
           role="img"
-          aria-label={layout ? `Grid world ${layout.w} by ${layout.h}` : 'Slot machine cabinet'}
+          aria-label={layout ? `Grid world ${layout.w} by ${layout.h}` : cartpole ? 'A cart balancing a pole on a track' : 'Slot machine cabinet'}
           onPointerMove={(e) => {
             hover.current = cellAt(e);
             if (canEdit && painting.current !== null) {

@@ -58,6 +58,7 @@ function finish() {
   const name = algoMeta(r.algoId).short;
   let msg: string;
   if (r.kind === 'bandit') msg = `GAME OVER\n${name}: average reward ${r.score.toFixed(3)}`;
+  else if (r.kind === 'deep') msg = `TRAINING REPLAYED\n${name} balanced ${Math.round(r.score)} steps per episode by the end`;
   else if (r.planner) msg = `LEVEL CLEAR!\n${name} converged in ${r.E} frames`;
   else if (r.converged >= 0) msg = `LEVEL CLEAR!\n${name} settled by episode ${r.converged + 1}`;
   else msg = `RUN COMPLETE\n${name}`;
@@ -71,6 +72,14 @@ function sound(ep: number, t: number) {
   if (!r) return;
   if (r.kind === 'bandit') {
     sfx.blip();
+    return;
+  }
+  if (r.kind === 'deep') {
+    const len = r.lengths[ep] ?? 0;
+    if (t === len && len > 0) {
+      if (len < r.maxSteps) sfx.lava();
+      else sfx.goal();
+    }
     return;
   }
   if (r.planner) return;

@@ -58,8 +58,8 @@ export interface BackupSpec {
   caption: string;
 }
 
-export type Family = 'bandit' | 'dp' | 'tabular' | 'policy-gradient';
-export type EnvKind = 'grid' | 'bandit';
+export type Family = 'bandit' | 'dp' | 'tabular' | 'policy-gradient' | 'deep';
+export type EnvKind = 'grid' | 'bandit' | 'cartpole';
 
 /** Qualitative traits used to generate the "what changed" text when switching algorithms. */
 export interface AlgoTraits {
@@ -150,7 +150,17 @@ export interface BanditConfig {
   steps: number;
 }
 
-export type EnvConfig = { kind: 'grid'; layout: GridLayout } | { kind: 'bandit'; bandit: BanditConfig };
+export interface CartPoleSettings {
+  /** random sideways push each step, as a fraction of the motor force (0 = calm) */
+  gust: number;
+  /** full pole length in metres (1.0 = standard) */
+  poleLength: number;
+}
+
+export type EnvConfig =
+  | { kind: 'grid'; layout: GridLayout }
+  | { kind: 'bandit'; bandit: BanditConfig }
+  | { kind: 'cartpole'; cartpole: CartPoleSettings };
 
 export interface RunSettings {
   /** episodes for agents, max sweeps for planners (ignored by bandits, which use bandit.steps) */
@@ -247,4 +257,34 @@ export interface BanditAgent {
   lastExplore: boolean;
   update(arm: number, reward: number): string;
   tables(): BanditTables;
+}
+
+// ---------------------------------------------------------------- deep RL (continuous state)
+
+export interface NetInfo {
+  name: string;
+  role: 'q' | 'policy' | 'value';
+  sizes: number[];
+  act: 'relu' | 'tanh';
+  /** offset of this net's parameters inside the agent snapshot */
+  offset: number;
+  size: number;
+}
+
+export interface DeepAgent {
+  /** what lastOut holds: 'q' → [Q(left), Q(right), max Q]; 'policy' → [π(left), π(right), V(s)] */
+  readonly outKind: 'q' | 'policy';
+  readonly nets: NetInfo[];
+  setParams(p: ParamValues): void;
+  beginEpisode(ep: number): void;
+  act(s: Float32Array): number;
+  lastExplore: boolean;
+  readonly lastOut: Float32Array;
+  /** one transition; `terminal` = the pole fell, `timeout` = the step limit cut the episode */
+  observe(s: Float32Array, a: number, r: number, s2: Float32Array, terminal: boolean, timeout: boolean): string;
+  endEpisode(): void;
+  /** all network parameters, concatenated as described by `nets` */
+  snapshot(): Float32Array;
+  /** per-episode training statistics (loss, ε, entropy, …), keyed by a stable name */
+  metrics(): Record<string, number>;
 }

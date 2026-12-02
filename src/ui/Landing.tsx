@@ -142,6 +142,7 @@ const FAMILIES: { id: Family; plain: string }[] = [
   { id: 'dp', plain: 'Planners that already know the map' },
   { id: 'tabular', plain: 'Learners that figure out the map by moving around' },
   { id: 'policy-gradient', plain: 'Learners that tune their habits directly' },
+  { id: 'deep', plain: 'Learners with a small neural-network brain, for smooth, real-number worlds' },
 ];
 
 export function Landing({ onPlay }: { onPlay: (levelId?: string) => void }) {
@@ -286,7 +287,7 @@ export function Landing({ onPlay }: { onPlay: (levelId?: string) => void }) {
 
       <section className="land-section" id="methods">
         <h2>The learning methods</h2>
-        <p className="section-lead">{ALGORITHMS.length} methods in {FAMILIES.length} families. Each one is explained like this inside the app too.</p>
+        <p className="section-lead">Seventeen methods in five families. Each one is explained like this inside the app too.</p>
         {FAMILIES.map((f) => (
           <div key={f.id} className="family-block">
             <h3>

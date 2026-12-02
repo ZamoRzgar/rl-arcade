@@ -8,8 +8,10 @@ An interactive reinforcement learning sandbox with an arcade look. Turn any knob
 
 ## What it does
 
-- **16 algorithms, all running live in your browser:** ε-greedy, UCB1, Thompson sampling, gradient bandit · value iteration, policy iteration · Monte Carlo control, SARSA, Q-learning, Double Q-learning, Expected SARSA, n-step SARSA, SARSA(λ), Dyna-Q · REINFORCE (with baseline), one-step actor-critic.
-- **7 levels**, including Sutton & Barto's 5×5 teleport grid, Cliff Walk, Windy Gridworld and a maze whose wall moves mid-run. A level editor covers walls, lava, cliffs, ice, wind and portals.
+- **17 algorithms, all running live in your browser:** ε-greedy, UCB1, Thompson sampling, gradient bandit · value iteration, policy iteration · Monte Carlo control, SARSA, Q-learning, Expected SARSA, n-step SARSA, SARSA(λ), Dyna-Q · REINFORCE (with baseline), one-step actor-critic · **deep RL: DQN (with optional Double DQN) and PPO** on CartPole, using a small neural-network library written from scratch (hand-written backprop, Adam).
+- **Inside the network:** for deep RL, a policy map shows which way the network would push for every pole angle and spin, and a neuron view lights up the network's activity at each moment of the replay.
+- **Every level explains itself:** what happens there, what makes it different, and how to play it.
+- **9 levels**, including Sutton & Barto's 5×5 teleport grid, Cliff Walk, Windy Gridworld, a maze whose wall moves mid-run, and two CartPole balancing levels (one with random gusts). A level editor covers walls, lava, cliffs, ice, wind and portals.
 - **The diff system** (the point of the project):
   - **Change a number:** the previous run becomes a *baseline*. It shows as a faded ghost agent and ghost arrows, a ΔV heatmap, outlined policy flips, dashed learning curves with the gap shaded, and chips such as "settles 255 episodes sooner".
   - **Swap the algorithm:** the update equation morphs token by token (shared terms slide, new terms glow, removed terms fade out). The pseudocode shows a line diff, the backup diagram animates into the new shape, and a card explains what changed in plain language.

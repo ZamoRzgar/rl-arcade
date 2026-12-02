@@ -29,6 +29,10 @@ class WorkerHandle {
         p.onProgress?.(msg.done, msg.total);
         return;
       }
+      if (msg.type === 'run-progress') {
+        p.onProgress?.(msg.fraction, 1);
+        return;
+      }
       this.pending.delete(msg.id);
       if (msg.type === 'error') p.reject(new Error(msg.message));
       else if (msg.type === 'run-result') p.resolve(msg.result);
@@ -67,7 +71,7 @@ export function expHash(exp: Experiment): string {
 const cache = new Map<string, Promise<RunResult>>();
 const CACHE_MAX = 24;
 
-export function runExp(exp: Experiment, slot: 0 | 1): Promise<RunResult> {
+export function runExp(exp: Experiment, slot: 0 | 1, onProgress?: (fraction: number) => void): Promise<RunResult> {
   const key = expHash(exp);
   const hit = cache.get(key);
   if (hit) {
@@ -75,7 +79,7 @@ export function runExp(exp: Experiment, slot: 0 | 1): Promise<RunResult> {
     cache.set(key, hit);
     return hit;
   }
-  const p = pool()[slot].request<RunResult>({ type: 'run', exp });
+  const p = pool()[slot].request<RunResult>({ type: 'run', exp }, onProgress ? (f) => onProgress(f) : undefined);
   cache.set(key, p);
   p.catch(() => cache.delete(key));
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
